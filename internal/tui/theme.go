@@ -45,14 +45,6 @@ var (
 	// ── Rules / borders ─────────────────────────────────────────
 	cyberRule       = lipgloss.Color("#1f2d40") // subtle separator
 	cyberRuleBright = lipgloss.Color("#3b6080") // mid-tier divider / active boundary
-
-	// ── Brand colours for the Agents tab ────────────────────────
-	// Anthropic's signature warm orange — used as the circle dot
-	// next to "claude" entities. Sampled from the Claude product
-	// chrome (the brand colour Anthropic uses on claude.ai).
-	claudeBrand = lipgloss.Color("#cc785c")
-	// GitHub Copilot's product purple — used for "copilot" entities.
-	copilotBrand = lipgloss.Color("#8957e5")
 )
 
 // Reusable style tokens — every render path should reach for one of
@@ -66,7 +58,6 @@ var (
 	hudValueStyle   = lipgloss.NewStyle().Foreground(cyberFG).Bold(true)
 	hudSepStyle     = lipgloss.NewStyle().Foreground(cyberRuleBright)
 	hudAlertStyle   = lipgloss.NewStyle().Foreground(cyberAccent).Bold(true)
-	hudOKStyle      = lipgloss.NewStyle().Foreground(cyberOK).Bold(true)
 
 	// ── Tabs ────────────────────────────────────────────────────
 	cyberTabActiveStyle = lipgloss.NewStyle().

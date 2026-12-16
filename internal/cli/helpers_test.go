@@ -139,30 +139,6 @@ func TestPrintCheckLine_AllStatuses(t *testing.T) {
 	}
 }
 
-// --- diff.go helper ---
-
-func TestVersionsEqual(t *testing.T) {
-	cases := []struct {
-		local, remote string
-		want          bool
-	}{
-		{"", "", true},            // no remote constraint → match
-		{"2.50", "", true},        // empty remote → match
-		{"", "2.50", false},       // missing local → mismatch
-		{"2.50", "2.50", true},    // exact
-		{"v2.50", "2.50", true},   // local v-prefix tolerated
-		{"2.50", "v2.50", true},   // remote v-prefix tolerated
-		{"v2.50", "v2.50", true},  // both v-prefixed
-		{"2.50", "2.51", false},   // mismatch
-		{"2.50.0", "2.50", false}, // pin-level mismatch
-	}
-	for _, c := range cases {
-		if got := versionsEqual(c.local, c.remote); got != c.want {
-			t.Errorf("versionsEqual(%q,%q): want %v, got %v", c.local, c.remote, c.want, got)
-		}
-	}
-}
-
 // --- env.go helpers ---
 
 func TestSortedMapKeys(t *testing.T) {

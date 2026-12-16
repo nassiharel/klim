@@ -23,7 +23,6 @@ Subcommands:
   remove    Remove installed tools
   info      Show everything klim knows about a tool
   why       Explain why a tool is needed and where it's referenced
-  graph     Visualize installed tools as a force-directed graph
   list      List installed tools with versions and update status
   try       Install a tool temporarily and run it
   onboard   Install a recommended set of tools for a role
@@ -41,28 +40,6 @@ Subcommands:
   init      Generate a .klim.yaml from the current project
   check     Check installed tools against .klim.yaml requirements
   generate  Generate CI / container configs from .klim.yaml`,
-}
-
-// planCmd groups the declarative "preview → apply → roll back" workflow.
-// Bare `klim plan [tool...]` runs the preview (same as `klim plan show`);
-// its flags are mirrored from planShowCmd in plan.go.
-var planCmd = &cobra.Command{
-	Use:   "plan [tool...]",
-	Short: "Preview, apply, and roll back toolchain changes",
-	Long: `Declarative workflow for changing your toolchain: preview what would
-change, apply it with a safety net, and roll back to a checkpoint.
-
-Run bare (` + "`klim plan`" + `) to preview pending changes — identical to
-` + "`klim plan show`" + `.
-
-Subcommands:
-  show        Preview what klim would change (upgrades, installs, removes)
-  apply       Apply pending changes with a checkpoint + postcheck safety net
-  diff        Compare installed tools against a manifest or share token
-  rollback    Plan a rollback to a saved checkpoint
-  checkpoint  Save, list, show, and delete toolchain snapshots`,
-	Args: cobra.ArbitraryArgs,
-	RunE: runPlan,
 }
 
 // shareCmd groups commands that move a toolchain between machines and people.

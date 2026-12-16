@@ -92,7 +92,6 @@ func init() {
 		removeCmd,
 		infoCmd,
 		whyCmd,
-		graphCmd,
 		listCmd,
 		tryCmd,
 		onboardCmd,
@@ -105,11 +104,6 @@ func init() {
 	projectCmd.GroupID = "tools"
 	projectCmd.AddCommand(initCmd, checkCmd, generateCmd)
 	rootCmd.AddCommand(projectCmd)
-
-	// plan: the declarative preview → apply → rollback workflow.
-	planCmd.GroupID = "tools"
-	planCmd.AddCommand(planShowCmd, applyCmd, diffCmd, rollbackCmd, checkpointCmd)
-	rootCmd.AddCommand(planCmd)
 
 	// ----- State & Environment -----
 

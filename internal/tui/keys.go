@@ -22,9 +22,6 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	// Modal key handlers — each intercepts all keys when active.
-	if m.viewingPlan {
-		return m.handleKeyPlanView(msg)
-	}
 	if m.pendingAction != nil {
 		return m.handleKeyConfirmation(msg)
 	}

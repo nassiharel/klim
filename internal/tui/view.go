@@ -179,19 +179,6 @@ func (m Model) renderView() string {
 		return ""
 	}
 
-	// Modals win over every other layer. A rescan triggered while
-	// a modal is open (e.g. applyFinishedMsg → startScan() while
-	// the plan modal is still up) flips phase back to phaseLoading
-	// — but the user's open modal must stay visible, not get
-	// hidden under the boot splash where its keystrokes silently
-	// disappear. So modals get checked BEFORE the boot splash.
-	if m.viewingPlan {
-		if m.viewingCheckpoints {
-			return m.renderCheckpointBrowser()
-		}
-		return m.renderPlanView()
-	}
-
 	// Detail view.
 	// Global help overlay — full-screen modal with tab-aware keybindings.
 	// Checked before detail views so ? renders over any page.

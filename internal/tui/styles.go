@@ -10,16 +10,6 @@ import "charm.land/lipgloss/v2"
 // theme.go directly; this file exists only so the rest of the
 // package doesn't need a sweeping rename.
 var (
-	// ── Color aliases ───────────────────────────────────────────
-	// Only the aliases still referenced by older render paths are
-	// retained. Unused legacy names (successColor, dimColor,
-	// warningColor, selectedBg, tabActiveBg, borderColor) have
-	// been dropped now that every consumer migrated to the cyber
-	// tokens directly.
-	primaryColor   = cyberPrimary
-	highlightColor = cyberFG
-	subtleColor    = cyberFGDim
-
 	// ── Tabs (legacy filled-pill style; left for any render path
 	// that hasn't migrated to cyberTab*Style yet — the cyber HUD
 	// tab bar in view.go uses the cyber tokens directly).
@@ -32,11 +22,10 @@ var (
 				Padding(0, 1)
 
 	// ── Inline text ─────────────────────────────────────────────
-	nameStyle    = lipgloss.NewStyle().Bold(true).Foreground(cyberFG)
-	headerStyle  = lipgloss.NewStyle().Foreground(cyberFGDim)
-	dimVersion   = lipgloss.NewStyle().Foreground(cyberFGDim)
-	loadingStyle = lipgloss.NewStyle().Foreground(cyberFGDim)
-	helpStyle    = lipgloss.NewStyle().Foreground(cyberFGDim)
+	nameStyle   = lipgloss.NewStyle().Bold(true).Foreground(cyberFG)
+	headerStyle = lipgloss.NewStyle().Foreground(cyberFGDim)
+	dimVersion  = lipgloss.NewStyle().Foreground(cyberFGDim)
+	helpStyle   = lipgloss.NewStyle().Foreground(cyberFGDim)
 
 	// ── Status colors ───────────────────────────────────────────
 	upToDateStyle   = lipgloss.NewStyle().Foreground(cyberOK)

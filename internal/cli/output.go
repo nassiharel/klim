@@ -55,14 +55,6 @@ func addOutputFlag(cmd *cobra.Command, supported ...OutputFormat) func() (Output
 	return addOutputFlagOn(cmd.Flags(), cmd, supported...)
 }
 
-// addPersistentOutputFlag is the variant for parent commands whose
-// subcommands need to see the same --output flag. It registers the
-// flag on cmd.PersistentFlags() so `klim parent sub --output=json`
-// works as users expect (vs. requiring `klim parent --output=json sub`).
-func addPersistentOutputFlag(cmd *cobra.Command, supported ...OutputFormat) func() (OutputFormat, error) {
-	return addOutputFlagOn(cmd.PersistentFlags(), cmd, supported...)
-}
-
 func addOutputFlagOn(flags *pflag.FlagSet, cmd *cobra.Command, supported ...OutputFormat) func() (OutputFormat, error) {
 	if len(supported) == 0 {
 		supported = []OutputFormat{OutputText, OutputJSON}
@@ -155,24 +147,6 @@ func printYAML(v any) error {
 		return fmt.Errorf("encoding YAML (decode): %w", err)
 	}
 	b, err := yaml.Marshal(generic)
-	if err != nil {
-		return fmt.Errorf("encoding YAML: %w", err)
-	}
-	if _, err := os.Stdout.WriteString(string(b)); err != nil {
-		return fmt.Errorf("writing YAML: %w", err)
-	}
-	return nil
-}
-
-// printYAMLDirect marshals v as YAML using yaml.v3's tag/struct
-// rules directly — no JSON round-trip. Use this for types that
-// have explicit yaml: tags and whose JSON output (separately) is
-// kept on a stable schema that doesn't match the YAML one. Agents
-// list / search are the canonical callers: their pre-existing JSON
-// schema uses Go field names, while their YAML output uses
-// snake_case yaml tags.
-func printYAMLDirect(v any) error {
-	b, err := yaml.Marshal(v)
 	if err != nil {
 		return fmt.Errorf("encoding YAML: %w", err)
 	}
