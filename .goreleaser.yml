@@ -75,16 +75,6 @@ nfpms:
       - src: extras/man/*
         dst: /usr/share/man/man1/
 
-homebrew_casks:
-  - repository:
-      owner: nassiharel
-      name: homebrew-tap
-      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
-    homepage: https://github.com/nassiharel/klim
-    description: >-
-      Ultimate dev tools manager
-    license: MIT
-
 # Scoop bucket: Windows users add the bucket once and `scoop install klim`
 # from then on. Manifest is written to nassiharel/scoop-bucket on every
 # release; the SCOOP_TAP_TOKEN secret needs Contents: read & write on

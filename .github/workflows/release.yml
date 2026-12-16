@@ -36,3 +36,71 @@ jobs:
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           SCOOP_TAP_TOKEN: ${{ secrets.SCOOP_TAP_TOKEN }}
           WINGET_PAT: ${{ secrets.WINGET_PAT }}
+
+      # GoReleaser v2.16+ removed `brews` in favor of `homebrew_casks`, which
+      # triggers macOS quarantine on unsigned binaries. Publish Formula/klim.rb
+      # directly so `brew install nassiharel/tap/klim` works like 0.1.3.
+      - name: Update Homebrew formula
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ver="${TAG#v}"
+          sha_of() { awk -v f="$1" '$2 == f {print $1; exit}' dist/checksums.txt; }
+          darwin_arm64=$(sha_of "klim_${ver}_darwin_arm64.tar.gz")
+          darwin_amd64=$(sha_of "klim_${ver}_darwin_amd64.tar.gz")
+          linux_arm64=$(sha_of "klim_${ver}_linux_arm64.tar.gz")
+          linux_amd64=$(sha_of "klim_${ver}_linux_amd64.tar.gz")
+
+          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/nassiharel/homebrew-tap.git" /tmp/homebrew-tap
+          mkdir -p /tmp/homebrew-tap/Formula
+          cat > /tmp/homebrew-tap/Formula/klim.rb <<EOF
+          class Klim < Formula
+            desc "Ultimate dev tools manager"
+            homepage "https://github.com/nassiharel/klim"
+            version "${ver}"
+            license "MIT"
+
+            on_macos do
+              if Hardware::CPU.intel?
+                url "https://github.com/nassiharel/klim/releases/download/${TAG}/klim_${ver}_darwin_amd64.tar.gz"
+                sha256 "${darwin_amd64}"
+              end
+              if Hardware::CPU.arm?
+                url "https://github.com/nassiharel/klim/releases/download/${TAG}/klim_${ver}_darwin_arm64.tar.gz"
+                sha256 "${darwin_arm64}"
+              end
+            end
+
+            on_linux do
+              if Hardware::CPU.intel? && Hardware::CPU.is_64_bit?
+                url "https://github.com/nassiharel/klim/releases/download/${TAG}/klim_${ver}_linux_amd64.tar.gz"
+                sha256 "${linux_amd64}"
+              end
+              if Hardware::CPU.arm? && Hardware::CPU.is_64_bit?
+                url "https://github.com/nassiharel/klim/releases/download/${TAG}/klim_${ver}_linux_arm64.tar.gz"
+                sha256 "${linux_arm64}"
+              end
+            end
+
+            def install
+              bin.install "klim"
+              bash_completion.install "completions/klim.bash" => "klim"
+              zsh_completion.install "completions/klim.zsh" => "_klim"
+              fish_completion.install "completions/klim.fish"
+              man1.install Dir["man/*.1"]
+            end
+
+            test do
+              system bin/"klim", "version"
+            end
+          end
+          EOF
+
+          cd /tmp/homebrew-tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/klim.rb
+          git commit -m "Brew formula update for klim version ${TAG}"
+          git push origin HEAD
