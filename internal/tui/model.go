@@ -15,13 +15,10 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/nassiharel/klim/internal/audit"
 	"github.com/nassiharel/klim/internal/catalog"
 	"github.com/nassiharel/klim/internal/checkpoint"
-	"github.com/nassiharel/klim/internal/compliance"
 	"github.com/nassiharel/klim/internal/config"
 	"github.com/nassiharel/klim/internal/custompacks"
-	"github.com/nassiharel/klim/internal/doctor"
 	"github.com/nassiharel/klim/internal/envid"
 	"github.com/nassiharel/klim/internal/favorites"
 	"github.com/nassiharel/klim/internal/onboard"
@@ -42,11 +39,8 @@ const (
 	tabProject
 	tabDashboard
 	tabConfig
-	tabDoctor // Security parent (Audit + Compliance)
 	tabProfile
-	tabHealth // Environment Health parent (Issues + PATH)
-	tabAgents // Agents parent (Marketplaces / Plugins / Skills / MCPs / Sessions)
-	tabCount  // sentinel: total number of tab constants. Cycling is
+	tabCount // sentinel: total number of tab constants. Cycling is
 	// driven by parentTabOrder/parentIndex below — do not use
 	// tabCount for `(activeTab+1)%tabCount` cycling, since that
 	// would treat each My Tools subtab as a peer of every other
@@ -70,10 +64,7 @@ var parentTabOrder = []int{
 	tabDiscover,  // Marketplace
 	tabProject,
 	tabDashboard,
-	tabAgents,  // Agents (Marketplaces / Plugins / Skills / MCPs / Sessions)
 	tabProfile, // My Profile
-	tabHealth,  // Health (Issues + PATH)
-	tabDoctor,  // Security (Audit + Compliance)
 	tabBackup,
 	tabConfig,
 }
@@ -91,18 +82,12 @@ func parentIndex(tab int) int {
 		return 2
 	case tabDashboard:
 		return 3
-	case tabAgents:
-		return 4
 	case tabProfile:
-		return 5
-	case tabHealth:
-		return 6
-	case tabDoctor:
-		return 7
+		return 4
 	case tabBackup:
-		return 8
+		return 5
 	case tabConfig:
-		return 9
+		return 6
 	}
 	return 0
 }
@@ -401,31 +386,7 @@ type Model struct {
 	configEditInput textinput.Model // text input for string/int/duration settings
 	configScroll    int             // scroll offset for config tab
 
-	// Security tab state (audit + compliance findings).
-	doctorIssues     []doctor.Issue     // diagnostic results (nil = not yet checked)
-	auditFindings    []audit.Finding    // security audit findings
-	auditLicenses    map[string]int     // license counts
-	complianceResult *compliance.Result // compliance check result (nil = no policy)
-	complianceIndex  *compliance.Index  // fast per-tool compliance lookup
-	complianceError  string             // non-empty when policy failed to load
-	cachedScore      score.Result       // computed once in runDoctor
-	lastScanMeta     doctor.ScanMeta    // remembered so post-action recompute keeps FromCache provenance
-	doctorScroll     int                // scroll offset for Security tab
-	doctorChecked    bool               // true after first doctor check completed
-	doctorSubTab     int                // Security: 0=audit, 1=compliance
-
-	// Health tab state (separate from Security): the diagnostics
-	// "Issues" list and its transient status banner.
-	healthScroll      int    // scroll offset for Health tab
-	healthIssueCursor int    // selected issue row (flat index across all categories)
-	healthStatus      string // transient banner: last fix-action result
-
-	// Agents tab — self-contained state. See agents_tab.go.
-	agents *agentsState
-
-	// Health → Issues "fix wizard" modal. Zero value means closed.
-	// See health_fix_modal.go for the rendering + key handling.
-	fixModal fixModal
+	cachedScore score.Result // computed once scan completes
 
 	// Plan / apply / checkpoint / rollback modal stack. Zero values
 	// mean the modal is closed; see plan_view.go for the renderers
@@ -568,10 +529,6 @@ func tabFromName(name string) int {
 		return tabDashboard
 	case "config":
 		return tabConfig
-	case "doctor", "security":
-		return tabDoctor
-	case "health":
-		return tabHealth
 	case "profile", "my-profile", "myprofile":
 		return tabProfile
 	default:
@@ -579,15 +536,6 @@ func tabFromName(name string) int {
 	}
 }
 
-// gotoParentTab is a tiny wrapper around switchToTabByNumber that maps a
-// parent-tab constant to its number key, so Tab/Shift-Tab can reuse the
-// same entry-side-effects (cursor reset, projectLoadListCmd, etc).
-//
-// Returns a Model *value* (not the pointer receiver) so the concrete
-// tea.Model type returned by every TUI key handler stays Model — type
-// assertions against Model in tests don't need to special-case this
-// helper, and we avoid the heap escape that returning the pointer
-// receiver would force.
 func (m *Model) gotoParentTab(parent int) (tea.Model, tea.Cmd) {
 	switch parent {
 	case tabInstalled, tabUpdates, tabFavorites:
@@ -602,34 +550,19 @@ func (m *Model) gotoParentTab(parent int) (tea.Model, tea.Cmd) {
 	case tabDashboard:
 		_, cmd := m.switchToTabByNumber("4")
 		return *m, cmd
-	case tabAgents:
+	case tabProfile:
 		_, cmd := m.switchToTabByNumber("5")
 		return *m, cmd
-	case tabProfile:
+	case tabBackup:
 		_, cmd := m.switchToTabByNumber("6")
 		return *m, cmd
-	case tabHealth:
-		_, cmd := m.switchToTabByNumber("7")
-		return *m, cmd
-	case tabDoctor:
-		_, cmd := m.switchToTabByNumber("8")
-		return *m, cmd
-	case tabBackup:
-		_, cmd := m.switchToTabByNumber("9")
-		return *m, cmd
 	case tabConfig:
-		_, cmd := m.switchToTabByNumber("0")
+		_, cmd := m.switchToTabByNumber("7")
 		return *m, cmd
 	}
 	return *m, nil
 }
 
-// switchToTabByNumber handles "1".."9" + "0" key presses by switching
-// to the corresponding parent tab. Returns (handled, cmd). If !handled
-// the key was not a recognised tab number.
-//
-// New mapping (1=My Tools, 2=Marketplace, 3=Project, 4=Dashboard,
-// 5=Agents, 6=My Profile, 7=Health, 8=Security, 9=Backup, 0=Config).
 func (m *Model) switchToTabByNumber(key string) (bool, tea.Cmd) {
 	switch key {
 	case "1":
@@ -657,43 +590,20 @@ func (m *Model) switchToTabByNumber(key string) (bool, tea.Cmd) {
 		m.myBackupFiles = scanBackupsDir()
 		return true, nil
 	case "5":
-		m.activeTab = tabAgents
-		m.cursor = 0
-		cmd := m.agentsInit()
-		return true, cmd
-	case "6":
 		m.activeTab = tabProfile
 		m.cursor = 0
-		// Defer env build until the initial scan finishes — the
-		// build calls into svc.LoadAndResolveCached which would
-		// trigger a second cold scan in parallel and make the UI
-		// feel stuck. Once phase reaches phaseDone the user can
-		// hit `r` (refresh) to build the profile.
 		if m.phase < phaseDone {
-			// Reset every env sub-view field so a previous
-			// session's "✓ Copied" / old diff / report can't
-			// leak into the deferred-build view.
 			m.resetEnvSubviewState()
 			m.statusMsg = "Still scanning — env profile will build when scan finishes"
 			return true, nil
 		}
 		cmd := m.startEnvSubview()
 		return true, cmd
-	case "7":
-		m.activeTab = tabHealth
-		m.cursor = 0
-		m.healthScroll = 0
-		return true, nil
-	case "8":
-		m.activeTab = tabDoctor
-		m.cursor = 0
-		m.doctorScroll = 0
-		return true, nil
-	case "9":
+	case "6":
 		m.activeTab = tabBackup
 		m.cursor = 0
 		return true, nil
-	case "0":
+	case "7":
 		m.activeTab = tabConfig
 		m.cursor = 0
 		m.configScroll = 0
@@ -755,18 +665,6 @@ func (m *Model) startScan() tea.Cmd {
 	if m.activeBatch == nil || !m.activeBatch.isRunning() {
 		m.activeBatch = nil
 	}
-	m.doctorIssues = nil
-	m.auditFindings = nil
-	m.auditLicenses = nil
-	m.complianceResult = nil
-	m.complianceIndex = nil
-	m.complianceError = ""
-	m.doctorChecked = false
-	m.doctorScroll = 0
-	m.doctorSubTab = doctorSubAudit
-	m.healthScroll = 0
-	m.healthIssueCursor = 0
-	m.healthStatus = ""
 	m.onboardTools = nil // indices tied to old tools slice
 	// startScan brings phase back to phaseLoading, which means
 	// animationActive returns true. If the tick chain had paused
@@ -799,37 +697,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tickFrame()
 		}
 		m.animTicking = false
-		return m, nil
-
-	// Any message from the agents subsystem flows through the
-	// agents-tab handler. Bug history: this used to enumerate only
-	// agentsLoadedMsg / agentsLaunchedMsg / agentsDeletedMsg, so
-	// newer messages (agentsCostsLoadedMsg, agentsHealthLoadedMsg,
-	// agentsPromoteResultMsg, agentsSearchIndexLoadedMsg,
-	// agentsBulkResultMsg, agentTranscriptMsg,
-	// agentLaunchPlanMsg, agentActionResultMsg) were silently
-	// dropped — leaving the Costs sub-tab stuck on
-	// "scanning transcripts…" because cs.loading was never cleared.
-	// Keep this list exhaustive when adding any new agent-related
-	// message type or you'll hit the same trap.
-	case agentsLoadedMsg,
-		agentsLaunchedMsg,
-		agentsDeletedMsg,
-		agentsCostsLoadedMsg,
-		agentsHealthLoadedMsg,
-		agentsPromoteResultMsg,
-		agentsSearchIndexLoadedMsg,
-		agentsBulkResultMsg,
-		agentTranscriptMsg,
-		agentSessionCostMsg,
-		agentLaunchPlanMsg,
-		agentActionResultMsg,
-		agentViewMarketplacePluginsMsg,
-		agentViewPluginSkillsMsg:
-		mp := &m
-		if handled, cmd := mp.handleAgentsMsg(msg); handled {
-			return *mp, cmd
-		}
 		return m, nil
 
 	case scanResultMsg:
@@ -975,9 +842,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.phase = phaseDone
 			m.loading = false
 			m.detectTeamFile()
-			cmplCmd := m.runDoctor(doctor.ScanMeta{FromCache: true})
+			m.cachedScore = score.Compute(score.Input{Tools: m.tools})
 			m.clampScrollOffsets()
-			return m, cmplCmd
+			return m, nil
 		}
 
 		// Fire per-tool version resolution commands.
@@ -1001,10 +868,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				_ = m.svc.SaveScanCache(m.tools)
 			}
 			m.detectTeamFile()
-			if cmplCmd := m.runDoctor(); cmplCmd != nil {
-				m.clampScrollOffsets()
-				return m, cmplCmd
-			}
+			m.cachedScore = score.Compute(score.Input{Tools: m.tools})
 		}
 		m.clampScrollOffsets()
 		return m, tea.Batch(cmds...)
@@ -1038,38 +902,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			// Check .klim.yaml now that versions are resolved.
 			m.detectTeamFile()
-			cmplCmd := m.runDoctor()
-			// If the user navigated to My Profile while the scan
-			// was still running, kick off the deferred env build
-			// now so the view stops showing "Building profile..."
-			// indefinitely.
+			m.cachedScore = score.Compute(score.Input{Tools: m.tools})
 			if m.activeTab == tabProfile && m.viewingEnv && m.envProfile == nil {
 				envCmd := buildEnvProfileCmd(m.svc, m.cfg)
 				m.clampScrollOffsets()
-				if cmplCmd == nil {
-					return m, envCmd
-				}
-				return m, tea.Batch(cmplCmd, envCmd)
+				return m, envCmd
 			}
 			m.clampScrollOffsets()
-			return m, cmplCmd
-		}
-		return m, nil
-
-	case healthFixResultMsg:
-		// Result of runHealthFixCmd. If the modal was closed in the
-		// meantime (user pressed Esc to detach), drop the result on
-		// the floor — keeping the modal in fixModalRunning forever
-		// would be worse than silently dropping output.
-		if !m.fixModal.Open {
 			return m, nil
 		}
-		m.fixModal.State = fixModalDone
-		m.fixModal.Cursor = 0
-		// Preserve any pre-run "[backup warning: …]" text that the
-		// Run handler stashed into Output before exec.
-		m.fixModal.Output = strings.TrimRight(m.fixModal.Output+msg.Output, "\n")
-		m.fixModal.Err = msg.Err
 		return m, nil
 
 	case planLoadedMsg:
@@ -1105,32 +946,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Trigger a fresh scan + rebuild the plan once tools refresh.
 		return m, tea.Batch(m.startScan(), buildPlanCmd(m.tools))
 
-	case healthPathRefreshedMsg:
-		// Lightweight post-PATH-fix refresh. We dropped the catalog
-		// reload AND every PM version-query subprocess because
-		// neither could be affected by a PATH-only fix. The cost is
-		// milliseconds (a single PATH walk + a doctor.Diagnose pass)
-		// vs. several seconds for a full startScan().
-		if msg.Err != nil {
-			m.statusMsg = "⚠ PATH refresh failed: " + msg.Err.Error()
-			return m, nil
-		}
-		m.tools = msg.Tools
-		registry.SortByName(m.tools)
-		m.applyFilter()
-		m.recomputeComplianceDerivedState()
-		if m.scanOK {
-			_ = m.svc.SaveScanCache(m.tools)
-		}
-		// Reset the issue cursor so it points at a valid row in
-		// the refreshed list — the old index might have addressed
-		// an issue that just disappeared.
-		m.healthIssueCursor = 0
-		took := msg.Took.Round(time.Millisecond)
-		m.statusMsg = "✓ Diagnostics refreshed in " + took.String() + " (PATH-only)"
-		m.clampScrollOffsets()
-		return m, nil
-
 	case execFinishedMsg:
 		if msg.err != nil {
 			m.statusMsg = fmt.Sprintf("✗ %s failed: %s", msg.action, msg.err)
@@ -1156,14 +971,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.statusMsg = fmt.Sprintf("✓ %s refreshed", msg.tool.DisplayName)
 		m.applyFilter()
-		// Recompute compliance result/index AND dashboard score from
-		// the latest tool state. We always recompute (no policy-loaded
-		// guard) because doctorIssues / auditFindings inputs have
-		// changed too — without this the dashboard score gauge stays
-		// pre-action even when no compliance policy is configured.
-		// recomputeComplianceDerivedState handles the no-policy case
-		// internally.
-		m.recomputeComplianceDerivedState()
+		m.cachedScore = score.Compute(score.Input{Tools: m.tools})
 		// Persist the updated state so future runs see the refreshed tool
 		// — but only when the original scan produced a complete tools list.
 		if m.scanOK {
@@ -1172,32 +980,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Rebuild the tool menu if the detail view is still showing.
 		if m.showDetail {
 			m.buildToolMenu()
-		}
-		return m, nil
-
-	case complianceLoadedMsg:
-		// Async fetch of compliance.url completed. Rebuild Result +
-		// Index against the CURRENT m.tools — a snapshot from command-
-		// dispatch time would lose any install/upgrade/remove that
-		// happened while the fetch was in flight. Dashboard score is
-		// recomputed too so the gauge reflects the new policy.
-		if msg.errorMsg != "" {
-			m.complianceError = msg.errorMsg
-			m.recomputeComplianceDerivedState()
-			return m, nil
-		}
-		if msg.policy != nil {
-			sev := loadVulnSeveritiesFromConfig(m.cfg)
-			result := compliance.Check(msg.policy, m.tools, sev)
-			m.complianceResult = &result
-			m.complianceIndex = compliance.BuildIndex(msg.policy, m.tools)
-			m.complianceIndex.ApplyVulnSeverities(sev)
-			m.complianceError = ""
-			m.recomputeComplianceDerivedState()
-			// Rebuild the menu so blocked actions get the new badge.
-			if m.showDetail {
-				m.buildToolMenu()
-			}
 		}
 		return m, nil
 
@@ -1291,28 +1073,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.favoriteNames[n] = true
 			}
 		}
-		return m, nil
-
-	case vulnScanResultMsg:
-		// Forced OSV scan finished. The cache file is already
-		// updated; we just need to refresh the TUI's derived
-		// state so the Security badges and detail-view section
-		// pick up the new data without a tab-toggle dance.
-		if msg.err != nil {
-			m.statusMsg = "⚠ Vuln scan failed: " + msg.err.Error()
-			return m, nil
-		}
-		count := 0
-		if msg.report != nil {
-			for _, mt := range msg.report.Matches {
-				count += len(mt.Vulnerabilities)
-			}
-		}
-		m.statusMsg = fmt.Sprintf("✓ Vuln scan complete (%d findings)", count)
-		// Re-evaluate compliance with the fresh severity data and
-		// recompute audit/dashboard so the changed counts flow
-		// through the score gauge.
-		m.recomputeComplianceDerivedState()
 		return m, nil
 
 	case selfUpdateCheckMsg:
@@ -1786,9 +1546,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.configScroll > 0 {
 			m.configScroll = max(0, min(m.configScroll, m.height))
 		}
-		if m.doctorScroll > 0 {
-			m.doctorScroll = max(0, min(m.doctorScroll, m.height))
-		}
 		if m.showDetail {
 			m.computeDetailMaxScroll()
 			m.clampDetailScroll()
@@ -1877,10 +1634,6 @@ func (m *Model) clampScrollOffsets() {
 		clamp(&m.configScroll, strings.Count(m.renderConfigView(), "\n")+1)
 	case tabDashboard:
 		clamp(&m.dashboardScroll, strings.Count(m.renderDashboardView(), "\n")+1)
-	case tabHealth:
-		clamp(&m.healthScroll, strings.Count(m.renderHealthView(), "\n")+1)
-	case tabDoctor:
-		clamp(&m.doctorScroll, strings.Count(m.renderDoctorView(), "\n")+1)
 	case tabProfile:
 		if m.viewingEnv {
 			clamp(&m.profileScroll, strings.Count(m.renderEnvSubview(), "\n")+1)
@@ -1917,12 +1670,6 @@ func RunWithConfig(cfg *config.Config, warnings []string) error {
 func (m *Model) nextPackItem() tea.Cmd {
 	for i := range m.packItems {
 		if m.packItems[i].status == packItemPending {
-			// Block install of non-compliant tools.
-			if blocked, reason := m.complianceBlocksInstall(m.packItems[i].name); blocked {
-				m.packItems[i].status = packItemSkipped
-				m.packItems[i].errMsg = reason
-				continue
-			}
 			m.packItems[i].status = packItemRunning
 			return execPackItemCmd(i, m.packItems[i].cmdArgs)
 		}
@@ -1990,7 +1737,7 @@ func (m Model) handleKeyDefault(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	// haven't resolved yet — opening the plan early would render
 	// an empty modal that the user has to dismiss anyway. Once
 	// the first scan completes the shortcut works everywhere.
-	if msg.String() == "P" && !m.viewingPlan && !m.fixModal.Open && !m.showDetail && m.phase != phaseLoading {
+	if msg.String() == "P" && !m.viewingPlan && !m.showDetail && m.phase != phaseLoading {
 		mp := &m
 		cmd := mp.openPlanView()
 		return *mp, cmd
@@ -2001,74 +1748,32 @@ func (m Model) handleKeyDefault(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleKeyProject(msg)
 	}
 
-	// Agents tab has its own key handler. We use a pointer receiver via
-	// a temporary so the embedded state mutations are picked up.
-	if m.activeTab == tabAgents {
-		mp := &m
-		if handled, cmd := mp.handleAgentsKey(msg); handled {
-			return *mp, cmd
-		}
-	}
-
-	// Health tab — interactive, has its own key handler.
-	if m.activeTab == tabHealth {
-		return m.handleKeyHealth(msg)
-	}
-
-	// Dashboard and Security (Doctor) tabs use static/scroll-only key handling.
-	if m.activeTab == tabDashboard || m.activeTab == tabDoctor {
+	// Dashboard uses static/scroll-only key handling.
+	if m.activeTab == tabDashboard {
 		switch msg.String() {
 		case "q", "ctrl+c":
 			m.quitting = true
 			return m, tea.Quit
 		case "up", "k":
-			if m.activeTab == tabDashboard && m.dashboardScroll > 0 {
+			if m.dashboardScroll > 0 {
 				m.dashboardScroll--
-			}
-			if m.activeTab == tabDoctor && m.doctorScroll > 0 {
-				m.doctorScroll--
 			}
 			return m, nil
 		case "down", "j":
-			if m.activeTab == tabDashboard {
-				m.dashboardScroll++
-			}
-			if m.activeTab == tabDoctor {
-				m.doctorScroll++
-			}
+			m.dashboardScroll++
 			m.clampScrollOffsets()
 			return m, nil
 		case "home", "g":
-			if m.activeTab == tabDashboard {
-				m.dashboardScroll = 0
-			}
-			if m.activeTab == tabDoctor {
-				m.doctorScroll = 0
-			}
+			m.dashboardScroll = 0
 			return m, nil
 		case "right", "tab":
-			// On Security tab, cycle sub-tabs before switching main tabs.
-			if m.activeTab == tabDoctor && m.doctorSubTab < doctorSubCompliance {
-				m.doctorSubTab++
-				m.doctorScroll = 0
-				return m, nil
-			}
 			next := parentTabOrder[(parentIndex(m.activeTab)+1)%len(parentTabOrder)]
 			m.dashboardScroll = 0
-			m.doctorScroll = 0
-			m.doctorSubTab = doctorSubAudit
 			m.discoverSubTab = discoverTools
 			return m.gotoParentTab(next)
 		case "left", "shift+tab":
-			if m.activeTab == tabDoctor && m.doctorSubTab > doctorSubAudit {
-				m.doctorSubTab--
-				m.doctorScroll = 0
-				return m, nil
-			}
 			prev := parentTabOrder[(parentIndex(m.activeTab)+len(parentTabOrder)-1)%len(parentTabOrder)]
 			m.dashboardScroll = 0
-			m.doctorScroll = 0
-			m.doctorSubTab = doctorSubAudit
 			m.discoverSubTab = discoverTools
 			return m.gotoParentTab(prev)
 		case "1", "2", "3", "4", "5", "6", "7", "8", "9":
@@ -2082,39 +1787,6 @@ func (m Model) handleKeyDefault(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 			cmd := m.startScan()
 			return m, cmd
-		case "i":
-			// `i` initialises a sample compliance policy when the user
-			// is on the Compliance sub-tab and no policy is configured
-			// yet. We deliberately gate on activeTab+sub-tab+result==nil
-			// so the key is a no-op everywhere else (Audit / after the
-			// policy already loaded).
-			if m.activeTab == tabDoctor && m.doctorSubTab == doctorSubCompliance && m.complianceResult == nil && m.complianceError == "" {
-				m.runComplianceInit()
-			}
-			return m, nil
-		case "v":
-			// Force a vulnerability scan from the Audit sub-tab.
-			// Only on Audit because the scan refreshes the cache
-			// the Audit view reads — running it from Compliance
-			// would be confusing without visible feedback there.
-			if m.activeTab == tabDoctor && m.doctorSubTab == doctorSubAudit {
-				m.statusMsg = "Scanning vulnerabilities..."
-				return m, scanVulnsCmd(m.tools, m.cfg)
-			}
-			return m, nil
-		case "R":
-			// Capital R force-refreshes the compliance policy
-			// from compliance.url. Scoped to the Compliance
-			// sub-tab; lowercase r is already "rescan tools".
-			if m.activeTab == tabDoctor && m.doctorSubTab == doctorSubCompliance {
-				if m.cfg == nil || m.cfg.Compliance.URL == "" {
-					m.statusMsg = "⚠ compliance.url not configured"
-					return m, nil
-				}
-				m.statusMsg = "Refreshing compliance policy..."
-				return m, refreshCompliancePolicyCmd(m.cfg)
-			}
-			return m, nil
 		}
 		return m, nil
 	}
@@ -2689,93 +2361,6 @@ func (m *Model) detectTeamFile() {
 	m.teamCheckResult = teamfile.Check(tf, m.tools)
 }
 
-// runDoctor computes environment diagnostics and stores results.
-// Callers may optionally provide scan metadata (e.g. cache/fresh state).
-//
-// When compliance.url is configured this returns a tea.Cmd that
-// asynchronously fetches the remote policy and posts a
-// complianceLoadedMsg; callers should chain it via tea.Batch alongside
-// any other commands they're returning. nil is returned when no async
-// load is needed (no URL configured).
-func (m *Model) runDoctor(meta ...doctor.ScanMeta) tea.Cmd {
-	scanMeta := doctor.ScanMeta{}
-	if len(meta) > 0 {
-		scanMeta = meta[0]
-	}
-	// Remember the scan provenance so recomputeComplianceDerivedState
-	// can re-run doctor.Diagnose later without losing FromCache —
-	// otherwise the "based on cached data" note disappears after the
-	// first single-tool refresh.
-	m.lastScanMeta = scanMeta
-	m.doctorIssues = doctor.Diagnose(m.tools, scanMeta)
-	m.auditFindings, m.auditLicenses = audit.Analyze(m.tools)
-
-	// Run compliance check if a policy is configured. We only consult
-	// LOCAL sources here (file or cached remote) — never block the
-	// Bubble Tea Update loop on an HTTP fetch. The runtime kicks off
-	// loadComplianceURLCmd separately when compliance.url is set; that
-	// command posts complianceLoadedMsg with the freshly fetched index.
-	//
-	// We pass policyPath="" so loadPolicyForTUISync follows the
-	// documented precedence — URL (cache) > Policy (file) > default
-	// global file. The TUI has no per-invocation override flag; the
-	// "explicit policyPath" slot in loadPolicyForTUISync is reserved
-	// for callers that supply one (e.g. tests).
-	m.complianceResult, m.complianceIndex, m.complianceError = runComplianceForTUI(m.tools, m.cfg, "")
-
-	// Compute environment health score using precomputed data.
-	auditW, auditI := audit.CountBySeverity(m.auditFindings)
-	m.cachedScore = score.Compute(score.Input{
-		Tools:         m.tools,
-		DoctorIssues:  m.doctorIssues,
-		AuditWarnings: auditW,
-		AuditInfos:    auditI,
-		CompResult:    m.complianceResult,
-		ComplianceErr: m.complianceError,
-	})
-
-	m.doctorChecked = true
-	m.doctorScroll = 0
-
-	return loadComplianceURLCmd(m.cfg)
-}
-
-// recomputeComplianceDerivedState rebuilds compliance + audit + doctor
-// + dashboard-score state against m.tools. Called after a single-tool
-// refresh or async policy load so every derived view stays in sync
-// with the latest tool state — not just compliance badges. Safe to
-// call when no policy is loaded; the score still reflects updated
-// doctor/audit findings.
-func (m *Model) recomputeComplianceDerivedState() {
-	// Re-run audit + doctor against the latest tools so every input
-	// to score.Compute is fresh. Reuse the original ScanMeta from the
-	// last runDoctor so the doctor view's "based on cached data" note
-	// survives a single-tool refresh.
-	m.auditFindings, m.auditLicenses = audit.Analyze(m.tools)
-	m.doctorIssues = doctor.Diagnose(m.tools, m.lastScanMeta)
-
-	// Rebuild compliance Result/Index from the cached Policy when one
-	// is loaded; otherwise leave both nil so the score reflects
-	// "no policy".
-	if policy := m.complianceIndex.Policy(); policy != nil {
-		sev := loadVulnSeveritiesFromConfig(m.cfg)
-		result := compliance.Check(policy, m.tools, sev)
-		m.complianceResult = &result
-		m.complianceIndex = compliance.BuildIndex(policy, m.tools)
-		m.complianceIndex.ApplyVulnSeverities(sev)
-	}
-
-	auditW, auditI := audit.CountBySeverity(m.auditFindings)
-	m.cachedScore = score.Compute(score.Input{
-		Tools:         m.tools,
-		DoctorIssues:  m.doctorIssues,
-		AuditWarnings: auditW,
-		AuditInfos:    auditI,
-		CompResult:    m.complianceResult,
-		ComplianceErr: m.complianceError,
-	})
-}
-
 // --- Actions ---
 
 // buildToolMenu resolves available actions for the current tool and populates the tool menu.
@@ -3053,12 +2638,6 @@ func (m Model) rowCount() int {
 func (m *Model) nextBackupInstall() tea.Cmd {
 	for i := range m.backupItems {
 		if m.backupItems[i].status == backupPending {
-			// Block install of non-compliant tools.
-			if blocked, reason := m.complianceBlocksInstall(m.backupItems[i].name); blocked {
-				m.backupItems[i].status = backupSkipped
-				m.backupItems[i].errMsg = reason
-				continue
-			}
 			m.backupItems[i].status = backupRunning
 			m.cursor = i // auto-scroll to installing item
 			m.statusMsg = fmt.Sprintf("Installing %s...", itemLabel(m.backupItems[i].name, m.backupItems[i].display))
@@ -3134,20 +2713,6 @@ func (m Model) startBatchUpgrade() (tea.Model, tea.Cmd) {
 		}
 		tool := &m.tools[idx]
 		if !tool.HasUpdate() {
-			continue
-		}
-		// Compliance gate: BlockInstalls applies to upgrades too. We
-		// pre-skip non-compliant tools here (rather than failing
-		// mid-batch) so the batch summary reports the reason and the
-		// rest of the batch still runs.
-		if blocked, reason := m.complianceBlocksInstall(tool.Name); blocked {
-			items = append(items, batchItem{
-				name:    tool.Name,
-				display: tool.DisplayName,
-				source:  "",
-				status:  batchSkipped,
-				errMsg:  reason,
-			})
 			continue
 		}
 		// Find upgrade args (best available source).

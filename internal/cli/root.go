@@ -78,7 +78,6 @@ func init() {
 	rootCmd.AddGroup(
 		&cobra.Group{ID: "tools", Title: "Tools & Projects:"},
 		&cobra.Group{ID: "state", Title: "State & Environment:"},
-		&cobra.Group{ID: "health", Title: "Security & Diagnostics:"},
 		&cobra.Group{ID: "system", Title: "System:"},
 	)
 
@@ -112,10 +111,6 @@ func init() {
 	planCmd.AddCommand(planShowCmd, applyCmd, diffCmd, rollbackCmd, checkpointCmd)
 	rootCmd.AddCommand(planCmd)
 
-	// agent: the agent-tooling ecosystem (its own subtree, wired in agents.go).
-	agentsCmd.GroupID = "tools"
-	rootCmd.AddCommand(agentsCmd)
-
 	// ----- State & Environment -----
 
 	// env: environment fingerprints and history (trail wired in env.go/root below).
@@ -127,20 +122,6 @@ func init() {
 	shareCmd.GroupID = "state"
 	shareCmd.AddCommand(exportCmd, importCmd, shareLinkCmd, badgeCmd)
 	rootCmd.AddCommand(shareCmd)
-
-	// ----- Security & Diagnostics -----
-
-	// security: audit, vulnerabilities, compliance, score.
-	securityCmd.GroupID = "health"
-	securityCmd.AddCommand(scoreCmd)
-	rootCmd.AddCommand(securityCmd)
-
-	// doctor: environment health diagnostics and PATH repair.
-	// Uses the doctorCmd value defined in doctor.go; its `path` and
-	// `path-backups` subcommands self-attach in health_path.go /
-	// health_backups.go.
-	doctorCmd.GroupID = "health"
-	rootCmd.AddCommand(doctorCmd)
 
 	// ----- System -----
 
@@ -160,8 +141,6 @@ func init() {
 	rootCmd.AddCommand(updateCmd)
 	versionCmd.GroupID = "system"
 	rootCmd.AddCommand(versionCmd)
-	browserCmd.GroupID = "system"
-	rootCmd.AddCommand(browserCmd)
 }
 
 // Run executes the root command and returns a process exit code.

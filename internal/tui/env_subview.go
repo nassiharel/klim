@@ -406,17 +406,15 @@ func (m Model) renderEnvIdleView() string {
 	// profile token also addresses (from a portability angle).
 	// Showing the breakdown first gives the user the headline grade
 	// before the slower-to-scan fingerprint section.
-	if m.doctorChecked {
-		if section := renderMyScoreSection(m.cachedScore, m.width); section != "" {
-			b.WriteString(section + "\n")
-		}
+	if section := renderMyScoreSection(m.cachedScore, m.width); section != "" {
+		b.WriteString(section + "\n")
 	}
 
 	b.WriteString("  " + detailTitleStyle.Render("Env Profile") + "  " +
 		dimVersion.Render("portable fingerprint of this environment") + "\n\n")
 
 	if m.envError != "" {
-		b.WriteString("  " + complianceErrorStyle.Render("✗ "+m.envError) + "\n\n")
+		b.WriteString("  " + confirmStyle.Render("✗ "+m.envError) + "\n\n")
 	}
 
 	if m.envProfile == nil {
@@ -851,10 +849,6 @@ func formatEnvShow(p *envid.Profile) string {
 			fmt.Fprintf(&b, "  · %-20s [%s]\n", pk.Name, strings.Join(pk.Tools, ", "))
 		}
 	}
-	fmt.Fprintf(&b, "\nAudit:    %d warnings, %d infos\n", p.Security.AuditWarnings, p.Security.AuditInfos)
-	fmt.Fprintf(&b, "Verdicts: clean=%d watch=%d risk=%d unknown=%d\n",
-		p.Security.Verdicts.Clean, p.Security.Verdicts.Watch,
-		p.Security.Verdicts.Risk, p.Security.Verdicts.Unknown)
 	return b.String()
 }
 

@@ -40,7 +40,6 @@ type Profile struct {
 	Tools           []Tool          `yaml:"tools,omitempty"    json:"tools,omitempty"`
 	Favorites       []string        `yaml:"favorites,omitempty" json:"favorites,omitempty"`
 	Packs           []Pack          `yaml:"packs,omitempty"    json:"packs,omitempty"`
-	Security        Security        `yaml:"security"           json:"security"`
 }
 
 // ClimInfo identifies the klim build that produced the profile.
@@ -71,22 +70,4 @@ type Pack struct {
 	Name        string   `yaml:"name"                   json:"name"`
 	DisplayName string   `yaml:"display_name,omitempty" json:"display_name,omitempty"`
 	Tools       []string `yaml:"tools"                  json:"tools"`
-}
-
-// Security carries observational counts from audit + the security
-// verdict index. None of these gate apply; they're recorded so the
-// receiver can compare their environment's safety to the source's.
-type Security struct {
-	AuditWarnings int            `yaml:"audit_warnings" json:"audit_warnings"`
-	AuditInfos    int            `yaml:"audit_infos"    json:"audit_infos"`
-	Verdicts      VerdictsCounts `yaml:"verdicts"       json:"verdicts"`
-}
-
-// VerdictsCounts mirrors security.Index.Counts() — one bucket per
-// 4-state status.
-type VerdictsCounts struct {
-	Clean   int `yaml:"clean"   json:"clean"`
-	Watch   int `yaml:"watch"   json:"watch"`
-	Risk    int `yaml:"risk"    json:"risk"`
-	Unknown int `yaml:"unknown" json:"unknown"`
 }

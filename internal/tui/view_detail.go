@@ -75,18 +75,6 @@ func (m Model) renderDetailBody(tool registry.Tool) string {
 		b.WriteString(pms)
 	}
 
-	sec := m.renderSecuritySection(tool)
-	if sec != "" {
-		b.WriteString(divider("Security"))
-		b.WriteString(sec)
-	}
-
-	comp := m.renderToolComplianceSection(tool)
-	if comp != "" {
-		b.WriteString(divider("Compliance"))
-		b.WriteString(comp)
-	}
-
 	about := m.renderAboutSection(tool)
 	if about != "" {
 		b.WriteString(divider("About"))
@@ -97,12 +85,6 @@ func (m Model) renderDetailBody(tool registry.Tool) string {
 	if community != "" {
 		b.WriteString(divider("Community"))
 		b.WriteString(community)
-	}
-
-	refs := m.renderReferencesSection(tool)
-	if refs != "" {
-		b.WriteString(divider("Referenced By"))
-		b.WriteString(refs)
 	}
 
 	if len(m.detailRelated) > 0 {
@@ -206,9 +188,6 @@ func (m Model) renderHeroHeader(tool registry.Tool) string {
 	}
 	if tool.GitHubInfo != nil && tool.GitHubInfo.Archived {
 		chips = append(chips, upgradableStyle.Render(" ⚠ ARCHIVED "))
-	}
-	if compChip := m.complianceVerdictChip(tool.Name); compChip != "" {
-		chips = append(chips, compChip)
 	}
 
 	b.WriteString("  " + name + "  " + strings.Join(chips, "  ") + "\n")

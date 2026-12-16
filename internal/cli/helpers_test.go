@@ -5,13 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net"
 	"os"
 	"strings"
 	"testing"
 
-	"github.com/nassiharel/klim/internal/audit"
-	"github.com/nassiharel/klim/internal/doctor"
 	"github.com/nassiharel/klim/internal/manifest"
 	"github.com/nassiharel/klim/internal/registry"
 	"github.com/nassiharel/klim/internal/teamfile"
@@ -81,99 +78,6 @@ func TestCountResults(t *testing.T) {
 	g, f := countResults(nil)
 	if g != 0 || f != 0 {
 		t.Errorf("nil: want 0 / 0, got %d / %d", g, f)
-	}
-}
-
-// --- browser.go helper ---
-
-func TestIsLoopbackAddr(t *testing.T) {
-	cases := map[string]bool{
-		"":            true,
-		"localhost":   true,
-		"127.0.0.1":   true,
-		"::1":         true,
-		"127.1.2.3":   true,
-		"8.8.8.8":     false,
-		"192.168.1.1": false,
-		"not-an-ip":   false,
-	}
-	for in, want := range cases {
-		if got := isLoopbackAddr(in); got != want {
-			t.Errorf("isLoopbackAddr(%q): want %v, got %v", in, want, got)
-		}
-	}
-	// Whitespace tolerance is a separate explicit check (gocritic
-	// flags whitespace-decorated map keys).
-	if !isLoopbackAddr("  localhost ") {
-		t.Errorf("whitespace-padded localhost should still be loopback")
-	}
-	// Sanity: net.ParseIP agrees with our loopback verdict for known cases.
-	if !net.ParseIP("127.0.0.1").IsLoopback() {
-		t.Errorf("net.ParseIP sanity check failed")
-	}
-}
-
-// --- compliance.go helper ---
-
-func TestJoin(t *testing.T) {
-	if got := join(nil); got != "" {
-		t.Errorf("nil: want empty, got %q", got)
-	}
-	if got := join([]string{"a"}); got != "a" {
-		t.Errorf("single: got %q", got)
-	}
-	if got := join([]string{"a", "b", "c"}); got != "a, b, c" {
-		t.Errorf("triple: got %q", got)
-	}
-}
-
-// --- audit.go helpers ---
-
-func TestSortMapByCount(t *testing.T) {
-	m := map[string]int{"MIT": 3, "Apache-2.0": 1, "BSD": 3, "GPL": 2}
-	got := sortMapByCount(m)
-	if len(got) != 4 {
-		t.Fatalf("want 4 entries, got %d", len(got))
-	}
-	// Descending count, then name ascending for ties.
-	wantOrder := []string{"BSD", "MIT", "GPL", "Apache-2.0"}
-	for i, w := range wantOrder {
-		if got[i].name != w {
-			t.Errorf("position %d: want %s, got %s (full=%v)", i, w, got[i].name, got)
-		}
-	}
-}
-
-func TestSortMapByCount_Empty(t *testing.T) {
-	if got := sortMapByCount(nil); len(got) != 0 {
-		t.Errorf("nil: want empty, got %v", got)
-	}
-}
-
-func TestPrintAuditJSON(t *testing.T) {
-	// printAuditJSON returns a non-nil error when warnings > 0 so the
-	// CLI exits with a non-zero status. Use a clean run here so we
-	// can assert success.
-	out := captureStdout(t, func() {
-		if err := printAuditJSON(OutputJSON, nil, 5, 0, 0, map[string]int{"MIT": 5}); err != nil {
-			t.Errorf("clean printAuditJSON: %v", err)
-		}
-	})
-	var got auditReport
-	if err := json.Unmarshal(out, &got); err != nil {
-		t.Fatalf("unmarshal: %v\noutput=%s", err, string(out))
-	}
-	if got.Summary.TotalInstalled != 5 {
-		t.Errorf("Summary.TotalInstalled: want 5, got %d", got.Summary.TotalInstalled)
-	}
-
-	// And separately: with warnings > 0 the helper signals via error.
-	err := printAuditJSON(OutputJSON,
-		[]audit.Finding{{Severity: "warning", Tool: "git", Category: "Unmanaged"}},
-		1, 1, 0, nil,
-	)
-	if err == nil || !strings.Contains(err.Error(), "warning") {
-		t.Errorf("warnings>0: want warning error, got %v", err)
 	}
 }
 
@@ -257,63 +161,6 @@ func TestVersionsEqual(t *testing.T) {
 			t.Errorf("versionsEqual(%q,%q): want %v, got %v", c.local, c.remote, c.want, got)
 		}
 	}
-}
-
-// --- doctor.go helpers ---
-
-func TestSeverityIcon(t *testing.T) {
-	cases := map[doctor.Severity]string{
-		doctor.SeverityError:   "✗",
-		doctor.SeverityWarning: "⚠",
-		doctor.SeverityInfo:    "ℹ",
-		doctor.Severity("?"):   "?", // unknown returns literal "?" sentinel
-	}
-	for s, want := range cases {
-		if got := severityIcon(s); got != want {
-			t.Errorf("severityIcon(%v): want %q, got %q", s, want, got)
-		}
-	}
-}
-
-func TestSplitLines(t *testing.T) {
-	cases := []struct {
-		in   string
-		want []string
-	}{
-		{"", nil},
-		{"a", []string{"a"}},
-		{"a\nb", []string{"a", "b"}},
-		{"a\n\nb\n", []string{"a", "b"}}, // empty lines dropped
-		{"\n", nil},
-	}
-	for _, c := range cases {
-		got := splitLines(c.in)
-		if !equalStrSlices(got, c.want) {
-			t.Errorf("splitLines(%q): want %v, got %v", c.in, c.want, got)
-		}
-	}
-}
-
-func TestPrintDoctorJSON(t *testing.T) {
-	// Healthy case: no issues, no error.
-	out := captureStdout(t, func() {
-		if err := printDoctorJSON(OutputJSON, nil, 0, 0, 0); err != nil {
-			t.Errorf("clean printDoctorJSON: %v", err)
-		}
-	})
-	if !bytes.Contains(out, []byte("healthy")) {
-		t.Errorf("expected healthy field in output, got %s", out)
-	}
-
-	// With errors: returns an error so CLI exits non-zero.
-	captureStdout(t, func() {
-		err := printDoctorJSON(OutputJSON, []doctor.Issue{
-			{Severity: doctor.SeverityError, Title: "PATH issue"},
-		}, 1, 0, 0)
-		if err == nil {
-			t.Errorf("issues: want error, got nil")
-		}
-	})
 }
 
 // --- env.go helpers ---

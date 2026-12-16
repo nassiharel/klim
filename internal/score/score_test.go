@@ -5,8 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nassiharel/klim/internal/compliance"
-	"github.com/nassiharel/klim/internal/doctor"
 	"github.com/nassiharel/klim/internal/registry"
 )
 
@@ -104,84 +102,6 @@ func TestScoreToolFreshness(t *testing.T) {
 	}
 }
 
-func TestScoreDoctorHealth(t *testing.T) {
-	// 1 error costs 5; 2 warnings cost 4; max=25 → 16 points.
-	issues := []doctor.Issue{
-		{Severity: "error"},
-		{Severity: "warning"}, {Severity: "warning"},
-	}
-	c := scoreDoctorHealth(issues)
-	if c.Points != 16 || c.Status != "error" {
-		t.Errorf("err+2warn: want 16 error, got %+v", c)
-	}
-
-	// Warnings only → status warning.
-	c = scoreDoctorHealth([]doctor.Issue{{Severity: "warning"}})
-	if c.Status != "warning" || c.Points != 23 {
-		t.Errorf("1warn: want 23 warning, got %+v", c)
-	}
-
-	// Penalty larger than maxPts is clamped at 0.
-	heavy := make([]doctor.Issue, 20)
-	for i := range heavy {
-		heavy[i] = doctor.Issue{Severity: "error"}
-	}
-	c = scoreDoctorHealth(heavy)
-	if c.Points != 0 {
-		t.Errorf("clamped: want 0, got %d", c.Points)
-	}
-}
-
-func TestScoreAuditClean(t *testing.T) {
-	c := scoreAuditClean(0, 0)
-	if c.Points != 20 || c.Status != "ok" {
-		t.Errorf("clean: want 20 ok, got %+v", c)
-	}
-	c = scoreAuditClean(2, 3) // 2*3 + 3*1 = 9 → 11 points
-	if c.Points != 11 || c.Status != "warning" {
-		t.Errorf("2warn3info: want 11 warning, got %+v", c)
-	}
-	c = scoreAuditClean(0, 5) // status stays ok (no warnings) but details mention infos
-	if c.Status != "ok" || c.Points != 15 {
-		t.Errorf("infos-only: want 15 ok, got %+v", c)
-	}
-	if scoreAuditClean(50, 50).Points != 0 {
-		t.Errorf("clamp: heavy penalty should clamp at 0")
-	}
-}
-
-func TestScoreCompliance(t *testing.T) {
-	// nil result, no error: full marks (no policy configured).
-	c := scoreCompliance(nil, "")
-	if c.Points != 15 || c.Status != "ok" {
-		t.Errorf("no policy: want 15 ok, got %+v", c)
-	}
-
-	// Policy load failed.
-	c = scoreCompliance(nil, "boom")
-	if c.Points != 0 || c.Status != "error" {
-		t.Errorf("load failed: want 0 error, got %+v", c)
-	}
-
-	// Compliant.
-	c = scoreCompliance(&compliance.Result{Compliant: true}, "")
-	if c.Points != 15 || c.Status != "ok" {
-		t.Errorf("compliant: want 15 ok, got %+v", c)
-	}
-
-	// Errors penalised more than warnings.
-	c = scoreCompliance(&compliance.Result{
-		Compliant: false,
-		Violations: []compliance.Violation{
-			{Severity: "error"},
-			{Severity: "warning"}, {Severity: "warning"},
-		},
-	}, "")
-	if c.Status != "error" || c.Points != 6 { // 15 - 5 - 4
-		t.Errorf("violations: want 6 error, got %+v", c)
-	}
-}
-
 func TestScoreManagedSources(t *testing.T) {
 	// All managed.
 	tools := []registry.Tool{
@@ -219,11 +139,11 @@ func TestCompute_Integration(t *testing.T) {
 	if r.Grade != "A+" {
 		t.Errorf("perfect: want A+, got %s", r.Grade)
 	}
-	if got := len(r.Categories); got != 5 {
-		t.Errorf("want 5 categories, got %d", got)
+	if got := len(r.Categories); got != 2 {
+		t.Errorf("want 2 categories, got %d", got)
 	}
-	// MaxTotal must equal sum of category MaxPts (30+25+20+15+10 = 100).
-	if r.MaxTotal != 100 {
-		t.Errorf("max total: want 100, got %d", r.MaxTotal)
+	// MaxTotal must equal sum of category MaxPts (30+10 = 40).
+	if r.MaxTotal != 40 {
+		t.Errorf("max total: want 40, got %d", r.MaxTotal)
 	}
 }

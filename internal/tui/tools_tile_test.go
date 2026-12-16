@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
+	"github.com/mattn/go-runewidth"
 
 	"github.com/nassiharel/klim/internal/registry"
 )
@@ -71,6 +72,16 @@ func TestRenderToolTile_PerState(t *testing.T) {
 // StatusChanged, so a changed tool rendered "● new". The fix passes
 // the full MarketplaceStatus through; this test asserts a Changed
 // tool emits the "updated" pip and NOT the "new" pip.
+func stripANSIForTest(s string) string { return stripAnsi(s) }
+
+func visualColumn(s, sub string) int {
+	idx := strings.Index(s, sub)
+	if idx < 0 {
+		return -1
+	}
+	return runewidth.StringWidth(s[:idx])
+}
+
 func TestRenderToolTile_ChangedTileShowsUpdatedBadgeNotNew(t *testing.T) {
 	t.Parallel()
 	tool := mkTool("foo", "", "1.0.0", registry.PackageIDs{Winget: "Foo"})
@@ -187,9 +198,8 @@ func TestIsToolsTab(t *testing.T) {
 		tabFavorites: true,
 		tabUpdates:   true,
 		tabDiscover:  true,
-		tabAgents:    false,
-		tabHealth:    false,
 		tabProject:   false,
+		tabDashboard: false,
 	}
 	for tab, want := range cases {
 		if got := isToolsTab(tab); got != want {

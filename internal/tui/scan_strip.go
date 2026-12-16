@@ -57,14 +57,6 @@ func (m Model) scanStripMode() (scanStripState, bool) {
 			done:    done,
 		}, true
 	}
-	if m.fixModal.Open && m.fixModal.State == fixModalRunning {
-		return scanStripState{
-			label:   "APPLYING FIX",
-			unit:    "command",
-			pending: 1,
-			total:   1,
-		}, true
-	}
 	return scanStripState{}, false
 }
 

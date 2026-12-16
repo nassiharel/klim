@@ -27,11 +27,6 @@ func fixtureProfile() *Profile {
 		Packs: []Pack{
 			{Name: "my-cli", DisplayName: "My CLI", Tools: []string{"fzf", "jq"}},
 		},
-		Security: Security{
-			AuditWarnings: 3,
-			AuditInfos:    1,
-			Verdicts:      VerdictsCounts{Clean: 5, Watch: 2, Risk: 0, Unknown: 0},
-		},
 	}
 }
 

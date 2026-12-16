@@ -1,14 +1,11 @@
-// Package score computes a 0–100 environment health score by combining
-// tool freshness, doctor diagnostics, audit findings, compliance status,
-// and source management into a single metric.
+// Package score computes an environment health score by combining
+// tool freshness and source management into a single metric.
 package score
 
 import (
 	"fmt"
 	"net/url"
 
-	"github.com/nassiharel/klim/internal/compliance"
-	"github.com/nassiharel/klim/internal/doctor"
 	"github.com/nassiharel/klim/internal/registry"
 )
 
@@ -31,25 +28,15 @@ type Result struct {
 
 // Input holds all inputs for score computation.
 type Input struct {
-	Tools         []registry.Tool
-	DoctorIssues  []doctor.Issue
-	AuditWarnings int
-	AuditInfos    int
-	CompResult    *compliance.Result
-	ComplianceErr string
+	Tools []registry.Tool
 }
 
 // Compute calculates the environment health score.
 func Compute(input Input) Result {
-	var cats []Category
-
-	cats = append(cats,
+	cats := []Category{
 		scoreToolFreshness(input.Tools),
-		scoreDoctorHealth(input.DoctorIssues),
-		scoreAuditClean(input.AuditWarnings, input.AuditInfos),
-		scoreCompliance(input.CompResult, input.ComplianceErr),
 		scoreManagedSources(input.Tools),
-	)
+	}
 
 	total, maxTotal := 0, 0
 	for _, c := range cats {
@@ -146,79 +133,6 @@ func scoreToolFreshness(tools []registry.Tool) Category {
 		details = fmt.Sprintf("%d tool(s) have updates available", outdated)
 	}
 	return Category{Name: "Tools up to date", Points: points, MaxPts: maxPts, Status: status, Details: details}
-}
-
-// Doctor health: 25 points. Errors cost 5 each, warnings cost 2.
-func scoreDoctorHealth(issues []doctor.Issue) Category {
-	const maxPts = 25
-	errs, warns, _ := doctor.CountBySeverity(issues)
-	penalty := errs*5 + warns*2
-	points := maxPts - penalty
-	if points < 0 {
-		points = 0
-	}
-	status := "ok"
-	details := "No issues"
-	if errs > 0 {
-		status = "error"
-		details = fmt.Sprintf("%d error(s), %d warning(s)", errs, warns)
-	} else if warns > 0 {
-		status = "warning"
-		details = fmt.Sprintf("%d warning(s)", warns)
-	}
-	return Category{Name: "Doctor health", Points: points, MaxPts: maxPts, Status: status, Details: details}
-}
-
-// Audit findings: 20 points. Warnings cost 3, infos cost 1.
-func scoreAuditClean(warns, infos int) Category {
-	const maxPts = 20
-	penalty := warns*3 + infos*1
-	points := maxPts - penalty
-	if points < 0 {
-		points = 0
-	}
-	status := "ok"
-	details := "No findings"
-	if warns > 0 {
-		status = "warning"
-		details = fmt.Sprintf("%d warning(s), %d info(s)", warns, infos)
-	} else if infos > 0 {
-		details = fmt.Sprintf("%d info(s)", infos)
-	}
-	return Category{Name: "Audit clean", Points: points, MaxPts: maxPts, Status: status, Details: details}
-}
-
-// Compliance: 15 points. Full marks if compliant or no policy.
-// Zero points if policy exists but failed to load.
-func scoreCompliance(result *compliance.Result, loadErr string) Category {
-	const maxPts = 15
-	if result == nil {
-		if loadErr != "" {
-			return Category{Name: "Compliance", Points: 0, MaxPts: maxPts, Status: "error", Details: "Policy load failed: " + loadErr}
-		}
-		return Category{Name: "Compliance", Points: maxPts, MaxPts: maxPts, Status: "ok", Details: "No policy configured"}
-	}
-	if result.Compliant && len(result.Violations) == 0 {
-		return Category{Name: "Compliance", Points: maxPts, MaxPts: maxPts, Status: "ok", Details: "All tools comply"}
-	}
-	var errors, warnings int
-	for _, v := range result.Violations {
-		if v.Severity == "error" {
-			errors++
-		} else {
-			warnings++
-		}
-	}
-	penalty := errors*5 + warnings*2
-	points := maxPts - penalty
-	if points < 0 {
-		points = 0
-	}
-	status := "warning"
-	if errors > 0 {
-		status = "error"
-	}
-	return Category{Name: "Compliance", Points: points, MaxPts: maxPts, Status: status, Details: fmt.Sprintf("%d error(s), %d warning(s)", errors, warnings)}
 }
 
 // Managed sources: 10 points. Lose 3 per manual/unmanaged tool.

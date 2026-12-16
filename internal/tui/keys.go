@@ -25,9 +25,6 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.viewingPlan {
 		return m.handleKeyPlanView(msg)
 	}
-	if m.fixModal.Open {
-		return m.handleKeyHealthFixModal(msg)
-	}
 	if m.pendingAction != nil {
 		return m.handleKeyConfirmation(msg)
 	}
@@ -80,13 +77,6 @@ func (m Model) handleKeyConfirmation(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "y", "Y":
 		action := *m.pendingAction
 		m.pendingAction = nil
-		// Block install of non-compliant tools.
-		if action.action == "install" && action.toolIdx >= 0 && action.toolIdx < len(m.tools) {
-			if blocked, reason := m.complianceBlocksInstall(m.tools[action.toolIdx].Name); blocked {
-				m.statusMsg = "✗ " + reason
-				return m, nil
-			}
-		}
 		slog.Info("executing tool action", "action", action.action, "cmd", strings.Join(action.cmdArgs, " "))
 		m.statusMsg = fmt.Sprintf("Running %s...", action.action)
 		return m, execToolActionCmd(action)

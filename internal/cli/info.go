@@ -8,12 +8,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/nassiharel/klim/internal/audit"
 	"github.com/nassiharel/klim/internal/githubfmt"
 	"github.com/nassiharel/klim/internal/registry"
-	"github.com/nassiharel/klim/internal/security"
 	"github.com/nassiharel/klim/internal/textwrap"
-	"github.com/nassiharel/klim/internal/vuln"
 )
 
 var (
@@ -93,22 +90,9 @@ type infoReport struct {
 	Instances       []infoInstance `json:"instances"`
 	Packages        []infoPackage  `json:"packages"`
 	GitHub          *infoGitHub    `json:"github,omitempty"`
-	Security        *infoSecurity  `json:"security,omitempty"`
 	References      []Reference    `json:"references"`
 	RelatedTools    []string       `json:"related_tools"`
 	Warnings        []string       `json:"warnings"`
-}
-
-// infoSecurity surfaces the current security verdict in `klim tool info`.
-// Vulnerability data comes from the local cache only — running
-// `klim tool info` should never make a network call. Encourage the user
-// to run `klim security vuln` for fresh data when CacheLoaded is
-// false (which is what triggers the "vulnerability cache empty"
-// hint).
-type infoSecurity struct {
-	Status      string   `json:"status"`            // clean/watch/risk/unknown
-	Reasons     []string `json:"reasons,omitempty"` // human-readable contributors
-	CacheLoaded bool     `json:"cache_loaded"`      // true when the vuln cache file was readable (regardless of per-tool match)
 }
 
 func runInfo(cmd *cobra.Command, args []string) error {
@@ -241,44 +225,7 @@ func buildInfoReport(cmd *cobra.Command, t *registry.Tool, tools []registry.Tool
 	r.References = refs
 	r.Warnings = append(r.Warnings, warnings...)
 	r.RelatedTools = relatedInstalledTools(t.Name, t, tools)
-	r.Security = computeInfoSecurity(*t, tools)
 	return r
-}
-
-// computeInfoSecurity builds the per-tool security verdict for the
-// info report. Audit signals are computed from the in-memory tool
-// list (no I/O); vulnerability data is read from the cache only —
-// `klim tool info` never makes a network call. Returns nil when the tool
-// isn't installed (security verdict only makes sense for installed
-// tools).
-func computeInfoSecurity(t registry.Tool, allTools []registry.Tool) *infoSecurity {
-	if !t.IsInstalled() {
-		return nil
-	}
-	findings, _ := audit.Analyze(allTools)
-	// Read the vuln cache passively — `klim tool info` never makes a
-	// network call. The cache key (resolved via ResolveVulnSourceKey)
-	// matches whatever URL `klim security vuln` writes under, so the
-	// CLI, web view, and TUI all see the same data. If the cache is
-	// empty, the verdict still works (just with no vuln signal) and
-	// the caller renders a "run klim security vuln" hint.
-	var match *vuln.Match
-	loaded := false
-	if rep, ok := vuln.ReadCache(ResolveVulnSourceKey()); ok {
-		loaded = true
-		for i := range rep.Matches {
-			if rep.Matches[i].Tool == t.Name {
-				match = &rep.Matches[i]
-				break
-			}
-		}
-	}
-	verdict := security.Score(t, findings, match)
-	return &infoSecurity{
-		Status:      verdict.Status.String(),
-		Reasons:     verdict.Reasons,
-		CacheLoaded: loaded,
-	}
 }
 
 // infoPackage is now an alias for cli.PackageEntry to keep the JSON
@@ -468,20 +415,6 @@ func renderInfoText(r infoReport, t *registry.Tool) {
 	// Tags.
 	if len(r.Tags) > 0 {
 		_, _ = fmt.Fprintf(w, "  Tags: %s\n\n", strings.Join(r.Tags, ", "))
-	}
-
-	// Security verdict (computed from audit + cached vuln data; no
-	// network I/O at info time).
-	if r.Security != nil {
-		_, _ = fmt.Fprintln(w, "  Security:")
-		_, _ = fmt.Fprintf(w, "    Status: %s\n", r.Security.Status)
-		for _, reason := range r.Security.Reasons {
-			_, _ = fmt.Fprintf(w, "    · %s\n", reason)
-		}
-		if !r.Security.CacheLoaded {
-			_, _ = fmt.Fprintf(w, "    Note: vulnerability cache empty — run `klim security vuln` for CVE/GHSA data\n")
-		}
-		_, _ = fmt.Fprintln(w, "")
 	}
 
 	// References.

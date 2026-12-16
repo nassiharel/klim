@@ -10,17 +10,16 @@ import (
 // width.
 func TestCyberHUD_RendersAllSegmentsAtWideWidth(t *testing.T) {
 	m := Model{
-		width:         140,
-		height:        40,
-		phase:         phaseDone,
-		doctorChecked: true,
+		width:  140,
+		height: 40,
+		phase:  phaseDone,
 		// stats() reads m.tools — leaving nil produces 0/0 which
 		// is still a valid HUD render.
 	}
 	out := m.renderCyberHUD()
 	// Strip ANSI for substring assertions.
 	plain := stripAnsi(out)
-	for _, want := range []string{"KLIM", "TOOLS", "HEALTHY"} {
+	for _, want := range []string{"KLIM", "TOOLS"} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("HUD should contain %q, got: %s", want, plain)
 		}
@@ -93,8 +92,6 @@ func TestRenderTabBar_UnderlineAlignsAcrossPositions(t *testing.T) {
 		{tabProject, "[ Project ]"},
 		{tabDashboard, "[ Dashboard ]"},
 		{tabProfile, "[ My Profile ]"},
-		{tabHealth, "[ Health ]"},
-		{tabDoctor, "[ Security ]"},
 		{tabBackup, "[ Backup ]"},
 		{tabConfig, "[ Config ]"},
 	}

@@ -8,15 +8,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nassiharel/klim/internal/audit"
 	"github.com/nassiharel/klim/internal/build"
 	"github.com/nassiharel/klim/internal/config"
 	"github.com/nassiharel/klim/internal/custompacks"
 	"github.com/nassiharel/klim/internal/favorites"
 	"github.com/nassiharel/klim/internal/registry"
-	"github.com/nassiharel/klim/internal/security"
 	"github.com/nassiharel/klim/internal/service"
-	"github.com/nassiharel/klim/internal/vuln"
 )
 
 // BuildOptions controls Build. Zero value is valid for normal use.
@@ -28,9 +25,8 @@ type BuildOptions struct {
 
 // Build assembles a Profile from the live system. It performs a tool
 // scan via the supplied service and reads favorites/custom packs
-// from disk. Vuln data is read from the cache only — Build never
-// hits the network.
-func Build(ctx context.Context, svc *service.ToolService, cfg *config.Config, opts BuildOptions) (*Profile, error) {
+// from disk.
+func Build(ctx context.Context, svc *service.ToolService, _ *config.Config, opts BuildOptions) (*Profile, error) {
 	if svc == nil {
 		return nil, errors.New("envid.Build: service is required")
 	}
@@ -57,7 +53,6 @@ func Build(ctx context.Context, svc *service.ToolService, cfg *config.Config, op
 		Tools:           collectTools(tools),
 		Favorites:       collectFavorites(),
 		Packs:           collectCustomPacks(),
-		Security:        collectSecurity(tools, cfg),
 	}
 
 	canonicalize(p)
@@ -132,33 +127,4 @@ func collectCustomPacks() []Pack {
 	// dedupes, and sorts in one place — keeps Build's output
 	// shape identical to what Decode/ReadFile produce.
 	return dedupSortPacksByName(out)
-}
-
-func collectSecurity(tools []registry.Tool, cfg *config.Config) Security {
-	findings, _ := audit.Analyze(tools)
-	warn, info := audit.CountBySeverity(findings)
-
-	url := vuln.DefaultOSVURL
-	if cfg != nil {
-		if u := strings.TrimSpace(cfg.Vuln.URL); u != "" {
-			url = u
-		}
-	}
-	var report *vuln.Report
-	if rep, ok := vuln.ReadCache(url); ok {
-		report = rep
-	}
-	idx := security.BuildIndex(tools, findings, report)
-	clean, watch, risk, unknown := idx.Counts()
-
-	return Security{
-		AuditWarnings: warn,
-		AuditInfos:    info,
-		Verdicts: VerdictsCounts{
-			Clean:   clean,
-			Watch:   watch,
-			Risk:    risk,
-			Unknown: unknown,
-		},
-	}
 }

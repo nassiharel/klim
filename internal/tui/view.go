@@ -192,10 +192,6 @@ func (m Model) renderView() string {
 		return m.renderPlanView()
 	}
 
-	if m.fixModal.Open {
-		return m.renderFixModal()
-	}
-
 	// Detail view.
 	// Global help overlay — full-screen modal with tab-aware keybindings.
 	// Checked before detail views so ? renders over any page.
@@ -205,12 +201,6 @@ func (m Model) renderView() string {
 
 	if m.showDetail && m.detailIdx >= 0 && m.detailIdx < len(m.tools) {
 		return m.renderDetailView(m.tools[m.detailIdx])
-	}
-
-	// Agents detail page (full-screen). Layered above the normal Agents
-	// tab list view; Esc/q pops one frame off the nav stack.
-	if m.activeTab == tabAgents && m.agents != nil && m.agents.detailPage {
-		return m.renderAgentsDetailPage()
 	}
 
 	// Pack detail view.
@@ -307,67 +297,6 @@ func (m Model) renderView() string {
 			visibleRows = 5
 		}
 		fitted, scroll, total := fitToVisibleRows(m.renderDashboardView(), m.dashboardScroll, visibleRows)
-		body.WriteString(fitted)
-		if scroll > 0 {
-			footer = "  " + dimVersion.Render("↑/↓ scroll   Home top") + "    " + footer
-		} else if total > visibleRows {
-			footer = "  " + dimVersion.Render("↓ scroll down") + "    " + footer
-		}
-		return m.layoutWithFooter(body.String(), footer)
-	}
-
-	// Agents tab — self-contained renderer in agents_tab.go.
-	if m.activeTab == tabAgents {
-		footer := m.renderHelp()
-		footerRows := m.footerHeight()
-		headerRows := 4 + m.subtabRows()
-		const minGap = 1
-		visibleRows := m.height - headerRows - footerRows - minGap
-		if visibleRows < 5 {
-			visibleRows = 5
-		}
-		mp := &m
-		fitted, scroll, total := fitToVisibleRows(mp.renderAgentsView(), 0, visibleRows)
-		body.WriteString(fitted)
-		if scroll > 0 {
-			footer = "  " + dimVersion.Render("↑/↓ scroll   Home top") + "    " + footer
-		} else if total > visibleRows {
-			footer = "  " + dimVersion.Render("↓ scroll down") + "    " + footer
-		}
-		return m.layoutWithFooter(body.String(), footer)
-	}
-
-	// Health tab — scrollable like dashboard, plus its own PATH sub-view.
-	if m.activeTab == tabHealth {
-		footer := m.renderHelp()
-		footerRows := m.footerHeight()
-		headerRows := 4 + m.subtabRows()
-		const minGap = 1
-		visibleRows := m.height - headerRows - footerRows - minGap
-		if visibleRows < 5 {
-			visibleRows = 5
-		}
-		fitted, scroll, total := fitToVisibleRows(m.renderHealthView(), m.healthScroll, visibleRows)
-		body.WriteString(fitted)
-		if scroll > 0 {
-			footer = "  " + dimVersion.Render("↑/↓ scroll   Home top") + "    " + footer
-		} else if total > visibleRows {
-			footer = "  " + dimVersion.Render("↓ scroll down") + "    " + footer
-		}
-		return m.layoutWithFooter(body.String(), footer)
-	}
-
-	// Security (Doctor) tab — scrollable.
-	if m.activeTab == tabDoctor {
-		footer := m.renderHelp()
-		footerRows := m.footerHeight()
-		headerRows := 4 + m.subtabRows()
-		const minGap = 1
-		visibleRows := m.height - headerRows - footerRows - minGap
-		if visibleRows < 5 {
-			visibleRows = 5
-		}
-		fitted, scroll, total := fitToVisibleRows(m.renderDoctorView(), m.doctorScroll, visibleRows)
 		body.WriteString(fitted)
 		if scroll > 0 {
 			footer = "  " + dimVersion.Render("↑/↓ scroll   Home top") + "    " + footer
@@ -684,10 +613,7 @@ func (m Model) renderTabBar() string {
 		{"Marketplace", tabDiscover},
 		{"Project", tabProject},
 		{"Dashboard", tabDashboard},
-		{"Agents", tabAgents},
 		{"My Profile", tabProfile},
-		{"Health", tabHealth},
-		{"Security", tabDoctor},
 		{"Backup", tabBackup},
 		{"Config", tabConfig},
 	}
@@ -1002,15 +928,8 @@ func (m Model) renderInstalledRow(tool registry.Tool, selected bool) string {
 
 	line := cursor + nameCell + "  " + verCell + "  " + srcCell + "  " + catCell
 
-	// Order: stars first (positive signal), then compliance state
-	// (negative signal). Reads as "★ 3.3k  ✗ blocked" — keeps the
-	// positive metadata adjacent to the category column and lets
-	// the compliance badge act as a right-side modifier.
 	if badge := githubStarsBadge(tool); badge != "" {
 		line += "  " + fixedWidthANSI(dimVersion.Render(badge), colStars)
-	}
-	if badge := m.complianceBadge(tool.Name); badge != "" {
-		line += "  " + badge
 	}
 
 	return line
@@ -1045,9 +964,6 @@ func (m Model) renderUpdateRow(tool registry.Tool, toolIdx int, selected bool) s
 	catCell := categoryStyle.Render(fixedWidth(tool.Category, colCategory))
 
 	line := cursor + check + nameCell + "  " + verCell + "  " + srcCell + "  " + catCell
-	if badge := m.complianceBadge(tool.Name); badge != "" {
-		line += "  " + badge
-	}
 	if badge := githubStarsBadge(tool); badge != "" {
 		line += "  " + fixedWidthANSI(dimVersion.Render(badge), colStars)
 	}
@@ -1074,27 +990,12 @@ func (m Model) renderDiscoverRow(tool registry.Tool, selected bool) string {
 	starsText := githubStarsBadge(tool)
 	starsCell := fixedWidthANSI(dimVersion.Render(starsText), colStars)
 
-	// Compliance badge: only present when a policy is loaded AND the
-	// tool isn't compliant. We render it before the description so it
-	// stays visible even when the description is truncated for narrow
-	// terminals — discovering "this would violate policy" matters more
-	// than the last few words of the GitHub blurb.
-	compBadge := m.complianceBadge(tool.Name)
-	compWidth := lipgloss.Width(compBadge)
-	compCell := ""
-	if compBadge != "" {
-		compCell = "  " + compBadge
-	}
-
 	// Description preview — fill remaining width.
 	desc := ""
 	if tool.GitHubInfo != nil && tool.GitHubInfo.Description != "" {
 		desc = tool.GitHubInfo.Description
 	}
 	descWidth := m.width - colName - colCategory - colStars - 10 // cursor + spacing
-	if compWidth > 0 {
-		descWidth -= compWidth + 2 // 2 = "  " separator before badge
-	}
 	if len(m.sidebarItems) > 0 {
 		descWidth -= colSidebar + 3
 	}
@@ -1106,7 +1007,7 @@ func (m Model) renderDiscoverRow(tool registry.Tool, selected bool) string {
 		descCell = "  " + dimVersion.Render(fixedWidth(desc, descWidth))
 	}
 
-	line := cursor + nameCell + "  " + catCell + "  " + starsCell + compCell + descCell
+	line := cursor + nameCell + "  " + catCell + "  " + starsCell + descCell
 
 	var badge string
 	switch tool.MarketplaceStatus {

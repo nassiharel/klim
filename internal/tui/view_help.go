@@ -80,61 +80,11 @@ func (m Model) renderHelpOverlay() string {
 				{"↑/↓", "scroll"},
 			},
 		})
-	case tabAgents:
-		sections = append(sections, section{
-			title: "Agents",
-			keys: [][2]string{
-				{"1-7", "sub-tab"},
-				{"↑/↓", "cursor"},
-				{"Enter", "detail page"},
-				{"/", "fuzzy filter"},
-				{"S", "search transcripts"},
-				{"s", "sort"},
-				{"t", "list/tiles (except Costs/Health)"},
-				{"f", "filter sidebar"},
-				{"i", "installed filter"},
-				{"Space", "bulk select"},
-				{"b", "bookmark"},
-				{"l", "launch"},
-				{"o", "open URL"},
-				{"v", "view transcript (sessions)"},
-				{"d", "delete (sessions / MCPs)"},
-				{"r", "refresh"},
-			},
-		}, section{
-			title: "Detail Page",
-			keys: [][2]string{
-				{"←/→", "action focus"},
-				{"↑/↓", "scroll body"},
-				{"Enter", "run action"},
-				{"o", "open URL"},
-				{"c", "copy command"},
-				{"Esc/q", "back"},
-			},
-		})
 	case tabProfile:
 		sections = append(sections, section{
 			title: "My Profile",
 			keys: [][2]string{
 				{"Enter", "generate profile"},
-				{"↑/↓", "scroll"},
-			},
-		})
-	case tabHealth:
-		sections = append(sections, section{
-			title: "Health",
-			keys: [][2]string{
-				{"↑/↓", "navigate"},
-				{"Enter", "fix wizard"},
-				{"r", "re-scan"},
-				{"t", "toggle view"},
-				{"u", "uninstall shadowed"},
-			},
-		})
-	case tabDoctor:
-		sections = append(sections, section{
-			title: "Security",
-			keys: [][2]string{
 				{"↑/↓", "scroll"},
 			},
 		})
@@ -395,36 +345,6 @@ func (m Model) renderHelp() string {
 				dimVersion.Render("←→") + " tab",
 				dimVersion.Render("ctrl+c") + " quit",
 			}
-		}
-	case tabDoctor:
-		parts = []string{
-			dimVersion.Render("↑↓") + " scroll",
-			dimVersion.Render("Home") + " top",
-			dimVersion.Render("←→") + " sub-tab / tab",
-			dimVersion.Render("r") + " refresh",
-		}
-		// Sub-tab-specific hints. Keep the doctor footer compact
-		// — only show keys that are actually live for the current
-		// view.
-		switch m.doctorSubTab {
-		case doctorSubAudit:
-			parts = append(parts, dimVersion.Render("v")+" scan vulns")
-		case doctorSubCompliance:
-			if m.complianceResult == nil && m.complianceError == "" {
-				parts = append(parts, dimVersion.Render("i")+" init policy")
-			}
-			if m.cfg != nil && m.cfg.Compliance.URL != "" {
-				parts = append(parts, dimVersion.Render("R")+" refresh policy")
-			}
-		}
-		parts = append(parts, dimVersion.Render("q")+" quit")
-	case tabHealth:
-		parts = []string{
-			dimVersion.Render("↑↓") + " select issue",
-			dimVersion.Render("f/Enter") + " fix",
-			dimVersion.Render("←→") + " tab",
-			dimVersion.Render("r") + " refresh",
-			dimVersion.Render("q") + " quit",
 		}
 	case tabFavorites:
 		switch {

@@ -5,7 +5,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/nassiharel/klim/internal/audit"
 	"github.com/nassiharel/klim/internal/badge"
 	"github.com/nassiharel/klim/internal/registry"
 	"github.com/nassiharel/klim/internal/score"
@@ -123,22 +122,9 @@ func runBadge(cmd *cobra.Command, _ []string) error {
 	}
 	sp.Stop()
 
-	var (
-		result     score.Result
-		auditWarns int
-		auditInfos int
-	)
-	switch {
-	case needScorePipeline:
-		// Full pipeline: doctor + compliance + audit + score.Compute.
-		// Shared with `klim security score` via computeScoreReport.
-		result, auditWarns, auditInfos = computeScoreReport(cmd, tools)
-	case wantAudit:
-		// Audit badge only: skip doctor and compliance entirely,
-		// which means no spurious compliance-policy warning when
-		// the user asked only for `--audit`.
-		findings, _ := audit.Analyze(tools)
-		auditWarns, auditInfos = audit.CountBySeverity(findings)
+	var result score.Result
+	if needScorePipeline {
+		result = score.Compute(score.Input{Tools: tools})
 	}
 
 	pct := 0
@@ -155,7 +141,6 @@ func runBadge(cmd *cobra.Command, _ []string) error {
 		// package's local table, which can drift.
 		ScoreColor:   score.BadgeColor(pct),
 		ToolCount:    countInstalled(tools),
-		AuditIssues:  auditWarns + auditInfos,
 		FreshPercent: freshPercent(tools),
 	}
 

@@ -118,7 +118,7 @@ func (m Model) renderTrailList() string {
 		dimVersion.Render("git-style snapshots of your toolchain") + "\n\n")
 
 	if m.trailError != "" {
-		b.WriteString("  " + complianceErrorStyle.Render("✗ "+m.trailError) + "\n\n")
+		b.WriteString("  " + confirmStyle.Render("✗ "+m.trailError) + "\n\n")
 	}
 
 	if m.trailEntries == nil && m.trailError == "" {

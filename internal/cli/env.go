@@ -354,10 +354,6 @@ func renderProfileText(w io.Writer, p *envid.Profile) {
 			_, _ = fmt.Fprintf(w, "    · %-20s [%s]\n", pk.Name, strings.Join(pk.Tools, ", "))
 		}
 	}
-	_, _ = fmt.Fprintf(w, "\n  Audit:           %d warnings, %d infos\n", p.Security.AuditWarnings, p.Security.AuditInfos)
-	_, _ = fmt.Fprintf(w, "  Verdicts:        clean=%d watch=%d risk=%d unknown=%d\n",
-		p.Security.Verdicts.Clean, p.Security.Verdicts.Watch,
-		p.Security.Verdicts.Risk, p.Security.Verdicts.Unknown)
 	_, _ = fmt.Fprintln(w)
 }
 

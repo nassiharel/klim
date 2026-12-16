@@ -57,9 +57,6 @@ func (m Model) animationActive() bool {
 	if m.activeBatch != nil && m.activeBatch.isRunning() {
 		return true
 	}
-	if m.fixModal.Open && m.fixModal.State == fixModalRunning {
-		return true
-	}
 	return false
 }
 

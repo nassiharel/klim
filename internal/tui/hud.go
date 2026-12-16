@@ -113,10 +113,7 @@ func (m Model) buildHUDSegments() []string {
 		segs = append(segs, hudAlertStyle.Render(fmt.Sprintf("%d UPDATES", upd)))
 	}
 
-	// 3. Health badge — secondary signal.
-	segs = append(segs, m.healthBadge())
-
-	// 4. klim self-update hint — only when a newer release is
+	// 3. klim self-update hint — only when a newer release is
 	// available. Rendered with an amber accent so it reads as a
 	// soft nudge rather than an error.
 	if m.updateAvailable != "" {
@@ -124,17 +121,6 @@ func (m Model) buildHUDSegments() []string {
 	}
 
 	return segs
-}
-
-// healthBadge renders a short "HEALTHY" / "N ISSUES" / "—" badge.
-func (m Model) healthBadge() string {
-	if !m.doctorChecked {
-		return hudLabelStyle.Render("HEALTH ") + hudLabelStyle.Render("—")
-	}
-	if n := len(m.doctorIssues); n > 0 {
-		return hudAlertStyle.Render(fmt.Sprintf("%d ISSUES", n))
-	}
-	return hudOKStyle.Render("HEALTHY")
 }
 
 // joinSegments places the cyber-sep between every middle segment so
